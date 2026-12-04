@@ -41,6 +41,7 @@ function render(st) {
   $('main').innerHTML = banner + todo + `<div class="sy-list">${cards}</div><div id="closedBox"></div>`;
   renderClosed(st.closed);
   renderEnforce(st.enforce, st.level);
+  renderRows(st.rows, st.level);
   renderTools(st);
 }
 
@@ -69,6 +70,39 @@ function renderEnforce(e, level) {
     try { r = await sysCallRetry({ op: 'enforce', on: !e.on }); }
     catch (err) { r = { status: 'error', message: 'เชื่อมต่อไม่ได้ เช็คสัญญาณเน็ตแล้วลองใหม่' }; }
     if (!r) { $('enforceBtn').disabled = false; return; }
+    await Swal.fire({ icon: r.status === 'success' ? 'success' : 'error', title: r.status === 'success' ? 'เรียบร้อย' : 'ไม่สำเร็จ',
+                      text: r.text || r.message || '', confirmButtonText: 'ปิด' });
+    await loadStatus();
+  };
+}
+
+// ── 📏 แถวว่างในชีต (5 ธ.ค. 2569) · ระดับ 5 กดเพิ่มแถวจากมือถือได้ (เดิมต้องเปิดเมนูชีตในคอม) ──
+//  เซิร์ฟเวอร์เพิ่มให้เฉพาะชีตที่เหลือน้อยกว่า 500 แถว กดซ้ำไม่บวม · จดลง Admin_Log ว่าใครกด
+function renderRows(rows, level) {
+  if (!Array.isArray(rows) || level < 5) return;
+  const box = document.createElement('div');
+  const list = rows.map(r => `<div class="sy-row sy-closed-row">
+      <span>${esc(r.name)}</span>
+      <span>${Number(r.left) < 100 ? '⚠️ ' : ''}เหลือ ${Number(r.left).toLocaleString()} แถว</span>
+    </div>`).join('');
+  box.innerHTML = `<div class="sy-sec-title">📏 แถวว่างในชีต</div>
+    <div class="sy-card">
+      <div class="sy-card-detail">ระบบเพิ่มแถวให้เองตอนบันทึกอยู่แล้ว ปุ่มนี้ไว้ใช้ตอนหน้านี้เตือนว่าชีตใกล้เต็ม เพิ่มเฉพาะชีตที่เหลือไม่ถึง 500 แถว ข้อมูลเดิมไม่เปลี่ยน</div>
+      ${list ? `<div class="sy-closed-list">${list}</div>` : ''}
+      <button type="button" class="btn sy-closed-save" id="rowsBtn">เพิ่มแถว</button>
+    </div>`;
+  $('main').appendChild(box);
+  $('rowsBtn').onclick = async () => {
+    const ask = await Swal.fire({
+      icon: 'question', showCancelButton: true, confirmButtonText: 'เพิ่มแถว', cancelButtonText: 'ยกเลิก',
+      title: 'เพิ่มแถวให้ชีตที่ใกล้เต็ม?', text: 'เพิ่มแถวว่างต่อท้ายชีตละ 500 แถว ไม่แตะข้อมูลเดิม'
+    });
+    if (!ask.isConfirmed) return;
+    $('rowsBtn').disabled = true;
+    let r;
+    try { r = await sysCallRetry({ op: 'expand_rows' }); }
+    catch (err) { r = { status: 'error', message: 'เชื่อมต่อไม่ได้ เช็คสัญญาณเน็ตแล้วลองใหม่' }; }
+    if (!r) { $('rowsBtn').disabled = false; return; }
     await Swal.fire({ icon: r.status === 'success' ? 'success' : 'error', title: r.status === 'success' ? 'เรียบร้อย' : 'ไม่สำเร็จ',
                       text: r.text || r.message || '', confirmButtonText: 'ปิด' });
     await loadStatus();
